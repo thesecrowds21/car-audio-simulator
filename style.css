@@ -203,30 +203,37 @@ html.fallback-fullscreen .scene { height: min(72svh,900px); max-height: none; }
 @media (max-width: 760px) {
   .topbar-inner, .shell { padding-inline: 15px; }
   .topbar-inner { height: 60px; }
-  .shell { padding-top: 23px; }
+  .shell { padding-top: 18px; }
   .top-actions { gap: 6px; }
   .brand { gap: 7px; font-size: 12px; letter-spacing: .045em; }
   .brand-icon { width: 33px; height: 33px; }
   .brand-icon .icon { width: 19px; height: 19px; }
   .engine { padding-inline: 8px; min-height: 36px; }
   .top-actions .icon-button { min-height: 36px; width: 36px; }
-  .page-heading { margin-bottom: 17px; }
+  .page-heading { margin-bottom: 13px; }
   .page-heading p { font-size: 12px; }
   .page-heading > .live { display: none; }
-  .dashboard { display: flex; flex-direction: column; gap: 12px; }
-  .dashboard > * { width: 100%; }
-  .main-column { gap: 10px; }
-  .scene { aspect-ratio: 1.62; min-height: 247px; max-height: 395px; }
+  .dashboard { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+  .main-column, .control { display: contents; }
+  .scene { order: 0; aspect-ratio: 1.71; min-height: 208px; max-height: 395px; }
+  .player { order: 1; }
+  .quick-controls, .equipment { padding: 11px 15px; border: 1px solid var(--border); border-radius: 15px; background: var(--panel); min-width: 0; }
+  .quick-controls { order: 2; }
+  .telemetry { order: 3; }
+  .equipment { order: 4; margin-top: 0; }
   .scene-top, .scene-bottom { inset-inline: 10px; }
   .scene-top { top: 10px; }
   .scene-bottom { bottom: 7px; }
   .speed-readout { padding: 4px 7px; }
   .speed-readout strong { font-size: 15px; }
-  .control-sliders { grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 18px; }
+  .control-title { margin-bottom: 9px; }
+  .control-title h2 { font-size: 15px; }
+  .control-sliders { grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 18px; row-gap: 5px; }
   .control-range input[type="range"] { height: 32px; }
   .select-wrap select { min-height: 40px; padding-right: 29px; }
   .select-wrap .icon { top: 12px; }
-  .control-actions .button { min-height: 42px; }
+  .control-actions { margin-top: 7px; padding-top: 9px; }
+  .control-actions .button { min-height: 40px; }
   footer { margin-top: 13px; }
 }
 
@@ -240,7 +247,7 @@ html.fallback-fullscreen .scene { height: min(72svh,900px); max-height: none; }
   .spectrum { max-width: 55px; }
   .upload-button { padding-inline: 7px; font-size: 11px; }
   .player-main .icon-button { width: 32px; }
-  .control { padding-inline: 12px; }
+  .quick-controls, .equipment { padding-inline: 12px; }
   .control-sliders { column-gap: 12px; }
   .control-range label { font-size: 11px; gap: 3px; }
   .control-range output { font-size: 10px; padding-inline: 4px; }

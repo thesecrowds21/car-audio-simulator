@@ -8,7 +8,7 @@ class CarAudioPlayer {
   constructor() {
     this.context = null;
     this.demo = null;
-    this.buffer = null;
+    this.track = null;
     this.source = null;
     this.offset = 0;
     this.startedAt = 0;
@@ -16,6 +16,8 @@ class CarAudioPlayer {
     this.volume = 65;
     this.boost = 50;
     this.onPlaybackChange = () => {};
+    this.onPlaybackError = () => {};
+    this.resetDetection();
   }
 
   setup() {
@@ -23,44 +25,73 @@ class CarAudioPlayer {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
     if (!AudioContext) throw new Error("Для плеера нужен браузер с поддержкой Web Audio.");
     this.context = new AudioContext();
+    this.subsonic = this.context.createBiquadFilter();
+    this.subsonic.type = "highpass";
+    this.subsonic.frequency.value = 24;
+    this.subsonic.Q.value = 0.707;
     this.shelf = this.context.createBiquadFilter();
     this.shelf.type = "lowshelf";
-    this.shelf.frequency.value = 115;
+    this.shelf.frequency.value = 122;
+    this.punch = this.context.createBiquadFilter();
+    this.punch.type = "peaking";
+    this.punch.frequency.value = 65;
+    this.punch.Q.value = 0.95;
     this.gain = this.context.createGain();
     this.limiter = this.context.createDynamicsCompressor();
-    this.limiter.threshold.value = -8;
-    this.limiter.knee.value = 10;
-    this.limiter.ratio.value = 13;
-    this.limiter.attack.value = 0.003;
-    this.limiter.release.value = 0.13;
+    this.limiter.threshold.value = -5.5;
+    this.limiter.knee.value = 5;
+    this.limiter.ratio.value = 12;
+    this.limiter.attack.value = 0.004;
+    this.limiter.release.value = 0.11;
+    this.ceiling = this.context.createWaveShaper();
+    this.ceiling.curve = Float32Array.from({ length: 2049 }, (_, i) => {
+      const sample = i / 1024 - 1;
+      const absolute = Math.abs(sample);
+      if (absolute <= 0.8) return sample;
+      return Math.sign(sample) * (0.8 + 0.155 * Math.tanh((absolute - 0.8) / 0.145));
+    });
+    this.bassAnalyser = this.context.createAnalyser();
+    this.bassAnalyser.fftSize = 2048;
+    this.bassAnalyser.smoothingTimeConstant = 0;
+    this.bassFrequencies = new Float32Array(this.bassAnalyser.frequencyBinCount);
+    const bassBinWidth = this.context.sampleRate / this.bassAnalyser.fftSize;
+    this.bassFirstBin = Math.max(1, Math.round(30 / bassBinWidth));
+    this.bassLastBin = Math.floor(135 / bassBinWidth);
     this.analyser = this.context.createAnalyser();
     this.analyser.fftSize = 4096;
     this.analyser.smoothingTimeConstant = 0.56;
     this.frequencies = new Float32Array(this.analyser.frequencyBinCount);
-    this.shelf.connect(this.gain).connect(this.limiter).connect(this.analyser).connect(this.context.destination);
+    this.subsonic.connect(this.shelf).connect(this.punch).connect(this.gain)
+      .connect(this.limiter).connect(this.ceiling).connect(this.bassAnalyser)
+      .connect(this.analyser).connect(this.context.destination);
     this.setMix(this.volume, this.boost, true);
   }
 
   setMix(volume, boost, immediate = false) {
+    const changed = volume !== this.volume || boost !== this.boost;
     this.volume = volume;
     this.boost = boost;
     if (!this.context) return;
-    const gain = Math.pow(volume / 100, 1.65) * 0.82;
-    const bass = boost / 100 * 18;
+    const amount = boost / 100;
+    const gain = Math.pow(volume / 100, 1.65) * 0.85 * (1 - 0.19 * amount);
     const now = this.context.currentTime;
+    if (changed && this.playing) this.mixChangingUntil = now + 0.14;
     this.gain.gain.setTargetAtTime(gain, now, immediate ? 0.001 : 0.025);
-    this.shelf.gain.setTargetAtTime(bass, now, immediate ? 0.001 : 0.04);
+    this.shelf.gain.setTargetAtTime(amount * 19, now, immediate ? 0.001 : 0.026);
+    this.punch.gain.setTargetAtTime(amount ** 1.35 * 7, now, immediate ? 0.001 : 0.026);
   }
 
   get duration() {
-    return this.buffer?.duration ?? CarAudioPlayer.demoLength;
+    return this.track?.element.duration ?? this.demo?.duration ?? CarAudioPlayer.demoLength;
   }
 
   get playing() {
+    if (this.track) return !this.track.element.paused && !this.track.element.ended;
     return Boolean(this.source);
   }
 
   get position() {
+    if (this.track) return this.track.element.currentTime;
     if (!this.source) return this.offset;
     const position = this.offset + this.context.currentTime - this.startedAt;
     return this.loop ? position % this.duration : Math.min(position, this.duration);
@@ -70,39 +101,114 @@ class CarAudioPlayer {
     return this.context ? this.context.sampleRate / this.analyser.fftSize : 0;
   }
 
-  select(buffer) {
+  select(track = null) {
     this.stopSource();
-    this.buffer = buffer;
+    if (this.track) {
+      const old = this.track;
+      this.track = null;
+      old.element.pause();
+      old.node?.disconnect();
+      old.release();
+    }
+    this.track = track;
+    if (track) {
+      const element = track.element;
+      element.loop = this.loop;
+      const notify = () => {
+        if (this.track === track) this.onPlaybackChange();
+      };
+      for (const event of ["play", "pause", "ended", "durationchange"]) element.addEventListener(event, notify);
+      element.addEventListener("error", () => {
+        if (this.track !== track) return;
+        this.onPlaybackChange();
+        this.onPlaybackError();
+      });
+    }
     this.offset = 0;
+    this.resetDetection();
     this.onPlaybackChange();
   }
 
-  async decode(file) {
-    this.setup();
-    const data = await file.arrayBuffer();
-    const decoded = await this.context.decodeAudioData(data);
-    if (!decoded.length || decoded.duration < 0.05) throw new Error("Аудиофайл слишком короткий.");
-    return decoded;
+  loadFile(file, signal) {
+    const element = new Audio();
+    const url = URL.createObjectURL(file);
+    const release = () => {
+      element.removeAttribute("src");
+      element.load();
+      URL.revokeObjectURL(url);
+    };
+    return new Promise((resolve, reject) => {
+      const clean = () => {
+        clearTimeout(timeout);
+        element.removeEventListener("loadedmetadata", ready);
+        element.removeEventListener("error", fail);
+        signal.removeEventListener("abort", cancel);
+      };
+      const ready = () => {
+        if (!Number.isFinite(element.duration) || element.duration < 0.05) {
+          fail();
+          return;
+        }
+        clean();
+        resolve({ element, release, node: null });
+      };
+      const fail = () => {
+        clean();
+        release();
+        reject(new Error("Не удалось прочитать аудиофайл."));
+      };
+      const cancel = () => {
+        clean();
+        release();
+        reject(new DOMException("Загрузка отменена", "AbortError"));
+      };
+      const timeout = setTimeout(fail, 15000);
+      element.addEventListener("loadedmetadata", ready);
+      element.addEventListener("error", fail);
+      signal.addEventListener("abort", cancel, { once: true });
+      if (signal.aborted) {
+        cancel();
+        return;
+      }
+      element.preload = "metadata";
+      element.src = url;
+      element.load();
+    });
   }
 
   async play() {
     if (this.playing) return;
     this.setup();
-    await this.context.resume();
-    if (this.playing) return;
-    if (!this.buffer) {
-      this.demo ??= createNightDrive(this.context);
-      this.buffer = this.demo;
+    const track = this.track;
+    const resume = this.context.resume();
+    this.resetDetection();
+    if (track) {
+      const element = track.element;
+      if (!track.node) {
+        track.node = this.context.createMediaElementSource(element);
+        track.node.connect(this.subsonic);
+      }
+      if (element.ended || element.currentTime >= element.duration) element.currentTime = 0;
+      try {
+        await Promise.all([resume, element.play()]);
+      } catch (error) {
+        element.pause();
+        if (this.track === track && error.name !== "AbortError") throw error;
+      }
+      return;
     }
+    await resume;
+    if (this.track || this.source) return;
+    this.demo ??= createNightDrive(this.context);
     if (this.offset >= this.duration) this.offset = 0;
     this.startSource();
   }
 
   startSource() {
     const source = this.context.createBufferSource();
-    source.buffer = this.buffer;
+    source.buffer = this.demo;
     source.loop = this.loop;
-    source.connect(this.shelf);
+    source.connect(this.subsonic);
     source.onended = () => {
       if (this.source !== source) return;
       this.stopSource();
@@ -124,15 +230,30 @@ class CarAudioPlayer {
   }
 
   pause() {
+    if (this.track) {
+      this.track.element.pause();
+      this.resetDetection();
+      this.onPlaybackChange();
+      return;
+    }
     this.offset = this.position;
     this.stopSource();
+    this.resetDetection();
     this.onPlaybackChange();
   }
 
   seek(seconds) {
+    const time = Math.max(0, Math.min(this.duration, seconds));
+    this.resetDetection();
+    if (this.track) {
+      this.track.element.currentTime = time;
+      if (time >= this.duration) this.track.element.pause();
+      this.onPlaybackChange();
+      return;
+    }
     const wasPlaying = this.playing;
     this.stopSource();
-    this.offset = Math.max(0, Math.min(this.duration, seconds));
+    this.offset = time;
     if (wasPlaying && this.offset < this.duration) this.startSource();
     else this.onPlaybackChange();
   }
@@ -140,20 +261,69 @@ class CarAudioPlayer {
   setLoop(enabled) {
     const position = this.position;
     this.loop = enabled;
+    if (this.track) {
+      this.track.element.loop = enabled;
+      return;
+    }
     if (!this.playing) return;
     this.offset = position;
     this.startedAt = this.context.currentTime;
     this.source.loop = enabled;
   }
 
+  resetDetection(quietStart = false) {
+    this.bassLevel = 0;
+    this.impact = 0;
+    this.envelope = -88;
+    this.baseline = -88;
+    this.peakLevel = -88;
+    this.attackTime = -1;
+    this.lastSample = null;
+    this.wakeTime = null;
+    this.mixChangingUntil = quietStart && this.context ? this.context.currentTime + 0.18 : 0;
+    this.armed = true;
+  }
+
   sample() {
-    if (!this.playing || this.volume === 0 || this.context.state !== "running") return 0;
+    this.impact = 0;
+    if (!this.context || !this.playing || this.volume === 0 || this.context.state !== "running" || this.track?.element.seeking) {
+      if (this.lastSample !== null) this.resetDetection();
+      return;
+    }
     this.analyser.getFloatFrequencyData(this.frequencies);
-    const first = Math.max(1, Math.round(30 / this.binWidth));
-    const last = Math.round(125 / this.binWidth);
-    let peak = -Infinity;
-    for (let bin = first; bin <= last; bin += 1) peak = Math.max(peak, this.frequencies[bin]);
-    return Math.max(0, Math.min(1, (peak + 55) / 37));
+    const now = this.context.currentTime;
+    if (this.lastSample === now) return;
+    const dt = this.lastSample === null ? 1 / 60 : Math.min(0.055, now - this.lastSample);
+    this.lastSample = now;
+    this.wakeTime ??= now;
+    this.bassAnalyser.getFloatFrequencyData(this.bassFrequencies);
+    let power = 0;
+    for (let bin = this.bassFirstBin; bin <= this.bassLastBin; bin += 1) power += 10 ** (this.bassFrequencies[bin] / 10);
+    const level = Math.max(-88, 10 * Math.log10(power));
+    this.bassLevel = Math.max(0, Math.min(1, (level + 57) / 43));
+
+    const previous = this.envelope;
+    this.envelope += (level - this.envelope) * (1 - Math.exp(-dt / (level > previous ? 0.018 : 0.045)));
+    if (now < this.mixChangingUntil) {
+      this.baseline = this.envelope;
+      this.peakLevel = this.envelope;
+      return;
+    }
+    const rise = this.envelope - this.baseline;
+    const warmingUp = now - this.wakeTime < 0.18;
+    // Let the background settle when playback starts. A loud first kick can still trigger immediately.
+    const backgroundTime = warmingUp && this.envelope < -33 ? 0.07 : 0.16;
+    this.baseline += (this.envelope - this.baseline) * (1 - Math.exp(-dt / backgroundTime));
+    this.peakLevel = Math.max(this.peakLevel, this.envelope);
+    const separated = now - this.attackTime >= 0.145;
+    if (separated && (this.peakLevel - this.envelope >= 3.8 || rise < 1.8)) this.armed = true;
+    const floor = warmingUp ? -33 : -50;
+    if (this.armed && separated && this.envelope > floor && rise > 4.8 && this.envelope - previous > dt * 30) {
+      this.impact = Math.min(1, 0.19 + this.bassLevel * 0.64 + rise * 0.016);
+      this.attackTime = now;
+      this.peakLevel = this.envelope;
+      this.armed = false;
+    }
   }
 }
 

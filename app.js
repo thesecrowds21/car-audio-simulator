@@ -27,7 +27,7 @@ const state = {
 };
 
 let restorePreset = null;
-let trackRequest = 0;
+let trackRequest = null;
 let playPending = false;
 let noticeTimer;
 let seekActive = false;
@@ -76,6 +76,9 @@ player.onPlaybackChange = () => {
   setIcon(ui.play, player.playing ? "pause" : "play");
   ui.seek.disabled = false;
   updateTimeline();
+};
+player.onPlaybackError = () => {
+  showAudioError("Не удалось воспроизвести трек. Проверьте файл и попробуйте ещё раз.");
 };
 
 async function startPlayback() {
@@ -139,7 +142,7 @@ for (const key of sliders) {
   ui[key].addEventListener("input", () => {
     if (key in preset) deactivatePreset(false);
     setSlider(key, ui[key].value);
-    player.setMix(config.volume, config.boost);
+    if (key === "volume" || key === "boost") player.setMix(config.volume, config.boost);
   });
 }
 for (const key of hardware) {
@@ -172,29 +175,36 @@ ui.upload.addEventListener("change", async () => {
   const file = ui.upload.files[0];
   ui.upload.value = "";
   if (!file) return;
-  const request = ++trackRequest;
+  trackRequest?.abort();
   if (!/\.(mp3|wav|ogg)$/i.test(file.name)) {
     showAudioError("Выберите аудиофайл в формате MP3, WAV или OGG.");
     return;
   }
+  const request = new AbortController();
+  trackRequest = request;
   showAudioError();
   showNotice("Загружаем трек…");
   try {
-    const buffer = await player.decode(file);
-    if (request !== trackRequest) return;
-    player.select(buffer);
+    const track = await player.loadFile(file, request.signal);
+    if (request.signal.aborted) {
+      track.release();
+      return;
+    }
+    player.select(track);
     ui["track-title"].textContent = file.name.replace(/\.[^.]+$/, "");
     ui["track-kind"].textContent = "Ваш трек · " + file.name.split(".").at(-1).toUpperCase();
     ui.demo.hidden = false;
     showNotice("Трек готов к воспроизведению.");
   } catch {
-    if (request === trackRequest) showAudioError("Не удалось прочитать аудиофайл. Проверьте файл и попробуйте ещё раз.");
+    if (!request.signal.aborted) showAudioError("Не удалось прочитать аудиофайл. Проверьте файл и попробуйте ещё раз.");
+  } finally {
+    if (trackRequest === request) trackRequest = null;
   }
 });
 
 ui.demo.addEventListener("click", () => {
-  trackRequest += 1;
-  player.select(player.demo);
+  trackRequest?.abort();
+  player.select();
   ui["track-title"].textContent = "Night Drive";
   ui["track-kind"].textContent = "Демо-бит · 92 BPM";
   ui.demo.hidden = true;
@@ -395,9 +405,9 @@ new ResizeObserver(() => {
 function frame(now) {
   const dt = lastFrame ? clamp((now - lastFrame) / 1000, 0, 0.065) : 0;
   lastFrame = now;
-  const signal = player.sample();
-  stepPhysics(dt, signal);
-  scene.update(dt, state);
+  player.sample();
+  stepPhysics(dt, player.bassLevel);
+  scene.update(dt, state, state.failed ? 0 : player.impact);
   if (now - lastUI > 82) {
     lastUI = now;
     renderTelemetry();
@@ -407,6 +417,9 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-document.addEventListener("visibilitychange", () => { lastFrame = 0; });
+document.addEventListener("visibilitychange", () => {
+  lastFrame = 0;
+  player.resetDetection(true);
+});
 updateTimeline();
 requestAnimationFrame(frame);

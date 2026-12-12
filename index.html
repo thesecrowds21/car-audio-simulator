@@ -7,10 +7,10 @@
   <meta name="description" content="Интерактивный симулятор автомобильной аудиосистемы. Настройте бас, включите музыку и испытайте ВАЗ в ночном городе.">
   <title>Car Audio Simulator</title>
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
-  <link rel="stylesheet" href="./style.css">
-  <script defer src="./audio.js"></script>
-  <script defer src="./scene.js"></script>
-  <script defer src="./app.js"></script>
+  <link rel="stylesheet" href="./style.css?v=2">
+  <script defer src="./audio.js?v=2"></script>
+  <script defer src="./scene.js?v=2"></script>
+  <script defer src="./app.js?v=2"></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -121,38 +121,39 @@
         </section>
       </div>
 
-      <aside class="control panel" aria-labelledby="control-heading">
-        <div class="section-title control-title"><h2 id="control-heading"><svg class="icon"><use href="#i-sliders"/></svg>Управление</h2></div>
-        <div class="control-sliders">
-          <div class="control-range">
-            <div><label for="volume"><svg class="icon"><use href="#i-volume"/></svg>Громкость</label><output id="volume-label" for="volume">65%</output></div>
-            <input id="volume" type="range" min="0" max="100" value="65" style="--fill:65%">
+      <aside class="control panel" aria-label="Настройки симулятора">
+        <section class="quick-controls" aria-labelledby="control-heading">
+          <div class="section-title control-title"><h2 id="control-heading"><svg class="icon"><use href="#i-sliders"/></svg>Управление</h2></div>
+          <div class="control-sliders">
+            <div class="control-range">
+              <div><label for="volume"><svg class="icon"><use href="#i-volume"/></svg>Громкость</label><output id="volume-label" for="volume">65%</output></div>
+              <input id="volume" type="range" min="0" max="100" value="65" style="--fill:65%">
+            </div>
+            <div class="control-range">
+              <div><label for="boost"><svg class="icon"><use href="#i-bass"/></svg>Усиление баса</label><output id="boost-label" for="boost">50%</output></div>
+              <input id="boost" type="range" min="0" max="100" value="50" style="--fill:50%">
+            </div>
+            <div class="control-range">
+              <div><label for="windows"><svg class="icon"><use href="#i-window"/></svg>Открытие окон</label><output id="windows-label" for="windows">25%</output></div>
+              <input id="windows" type="range" min="0" max="100" value="25" style="--fill:25%">
+            </div>
+            <div class="control-range">
+              <div><label for="speed"><svg class="icon"><use href="#i-speed"/></svg>Скорость</label><output id="speed-label" for="speed">0 км/ч</output></div>
+              <input id="speed" type="range" min="0" max="200" value="0" style="--fill:0%">
+            </div>
           </div>
-          <div class="control-range">
-            <div><label for="boost"><svg class="icon"><use href="#i-bass"/></svg>Усиление баса</label><output id="boost-label" for="boost">50%</output></div>
-            <input id="boost" type="range" min="0" max="100" value="50" style="--fill:50%">
+          <div class="control-actions">
+            <button id="max-load" class="button max-load" type="button" aria-pressed="false"><svg class="icon"><use href="#i-bolt"/></svg>Макс. нагрузка</button>
+            <button id="repair" class="button repair" type="button" title="Ремонт автомобиля" aria-label="Ремонт автомобиля"><svg class="icon"><use href="#i-wrench"/></svg>Ремонт</button>
           </div>
-          <div class="control-range">
-            <div><label for="windows"><svg class="icon"><use href="#i-window"/></svg>Открытие окон</label><output id="windows-label" for="windows">25%</output></div>
-            <input id="windows" type="range" min="0" max="100" value="25" style="--fill:25%">
-          </div>
-          <div class="control-range">
-            <div><label for="speed"><svg class="icon"><use href="#i-speed"/></svg>Скорость</label><output id="speed-label" for="speed">0 км/ч</output></div>
-            <input id="speed" type="range" min="0" max="200" value="0" style="--fill:0%">
-          </div>
-        </div>
+        </section>
 
-        <div class="equipment">
-          <h3><svg class="icon"><use href="#i-grid"/></svg>Оборудование</h3>
+        <section class="equipment" aria-labelledby="equipment-heading">
+          <h3 id="equipment-heading"><svg class="icon"><use href="#i-grid"/></svg>Оборудование</h3>
           <div class="equipment-row"><label for="subwoofer">Сабвуфер</label><div class="select-wrap"><select id="subwoofer"><option value="500">500 Вт</option><option value="1000" selected>1 000 Вт</option><option value="2000">2 000 Вт</option><option value="3500">3 500 Вт</option></select><svg class="icon"><use href="#i-chevron"/></svg></div></div>
           <div class="equipment-row"><label for="amplifier">Усилитель</label><div class="select-wrap"><select id="amplifier"><option value="400">400 Вт</option><option value="800" selected>800 Вт</option><option value="1600">1 600 Вт</option><option value="2800">2 800 Вт</option></select><svg class="icon"><use href="#i-chevron"/></svg></div></div>
           <div class="equipment-row"><label for="battery">Аккумулятор</label><div class="select-wrap"><select id="battery"><option value="45">45 А·ч</option><option value="60" selected>60 А·ч</option><option value="90">90 А·ч</option><option value="120">120 А·ч</option></select><svg class="icon"><use href="#i-chevron"/></svg></div></div>
-        </div>
-
-        <div class="control-actions">
-          <button id="max-load" class="button max-load" type="button" aria-pressed="false"><svg class="icon"><use href="#i-bolt"/></svg>Макс. нагрузка</button>
-          <button id="repair" class="button repair" type="button" title="Ремонт автомобиля" aria-label="Ремонт автомобиля"><svg class="icon"><use href="#i-wrench"/></svg>Ремонт</button>
-        </div>
+        </section>
       </aside>
     </div>
 

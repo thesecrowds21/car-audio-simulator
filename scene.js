@@ -46,29 +46,69 @@ function haze(size, color) {
   return canvas;
 }
 
+function splitCar(img, hubs) {
+  const width = img.naturalWidth;
+  const height = img.naturalHeight;
+  const body = document.createElement("canvas");
+  body.width = width;
+  body.height = height;
+  const paint = body.getContext("2d");
+  paint.drawImage(img, 0, 0);
+  paint.globalCompositeOperation = "destination-out";
+
+  const wheels = hubs.map(([horizontal, vertical]) => {
+    const x = width * horizontal;
+    const y = height * vertical;
+    const well = width * 0.072;
+    paint.beginPath();
+    paint.arc(x, y, well, Math.PI, 2 * Math.PI);
+    paint.lineTo(x + well, height);
+    paint.lineTo(x - well, height);
+    paint.closePath();
+    paint.fill();
+
+    const radius = Math.round(width * 0.067);
+    const tread = radius * 0.9;
+    const wheel = document.createElement("canvas");
+    wheel.width = wheel.height = radius * 2;
+    const tire = wheel.getContext("2d");
+    const rubber = tire.createRadialGradient(radius, radius, tread * 0.66, radius, radius, radius);
+    rubber.addColorStop(0, "#323943");
+    rubber.addColorStop(0.87, "#151a22");
+    rubber.addColorStop(1, "#080b10");
+    tire.fillStyle = rubber;
+    tire.beginPath();
+    tire.arc(radius, radius, radius, 0, 2 * Math.PI);
+    tire.fill();
+    tire.beginPath();
+    tire.arc(radius, radius, tread, 0, 2 * Math.PI);
+    tire.clip();
+    tire.drawImage(img, x - tread, y - tread, tread * 2, tread * 2,
+      radius - tread, radius - tread, tread * 2, tread * 2);
+    return wheel;
+  });
+  return { body, wheels };
+}
+
 class NightScene {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d", { alpha: false });
     this.city = asset("night-city.webp");
     this.cars = Object.fromEntries(Object.entries(CAR_SPRITES).map(([id, car]) => [id, asset(car.asset)]));
+    this.carParts = {};
     this.cyanGlow = haze(128, "#7acfff");
     this.redGlow = haze(128, "#ff3649");
-    this.smoke = haze(96, "#a2aab8a0");
+    this.smoke = haze(96, "#b2becdd0");
     this.cloud = haze(128, "#505a8a47");
     this.shadow = haze(128, "#000");
     this.cityDistance = 0;
     this.roadDistance = 0;
     this.rotation = 0;
     this.time = 0;
-    this.rock = 0;
-    this.springVelocity = 0;
     this.particles = [];
     this.rings = [];
-    this.lastHit = -2;
-    this.lastSmoke = -2;
-    this.lastSpark = -2;
-    this.previousBass = 0;
+    this.resetEffects();
     this.reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
@@ -85,11 +125,17 @@ class NightScene {
   resetEffects() {
     this.particles.length = 0;
     this.rings.length = 0;
-    this.rock = 0;
-    this.springVelocity = 0;
+    this.heave = 0;
+    this.heaveVelocity = 0;
+    this.pitch = 0;
+    this.pitchVelocity = 0;
+    this.smokeDensity = 0;
+    this.lastHit = -2;
+    this.lastSmoke = -2;
+    this.lastSpark = -2;
   }
 
-  update(dt, state) {
+  update(dt, state, impact) {
     const { ctx, width: w, height: h } = this;
     if (!w || !h) return;
     this.time += dt;
@@ -98,26 +144,19 @@ class NightScene {
     this.cityDistance += state.speed * dt * 1.46 * scale * motion;
     this.roadDistance += state.speed * dt * 3.3 * scale * motion;
     this.rotation += state.speed * dt * 0.125 * motion;
-    const hit = state.bass > 0.28 && (state.bass - this.previousBass > 0.045 || state.bass > 0.75);
-    if (hit && this.time - this.lastHit > 0.22) {
+    if (impact) {
       this.lastHit = this.time;
-      this.springVelocity += 47 * state.shake * motion;
-      this.rings.push({ age: 0, intensity: state.bass * (0.45 + state.open * 0.7) });
+      const kick = impact * (0.37 + 0.79 * state.shake) * motion;
+      this.heaveVelocity -= 167 * kick;
+      this.pitchVelocity += 0.53 * kick;
+      this.rings.push({ age: 0, intensity: impact * (0.56 + state.open * 0.5) });
     }
-    this.previousBass = state.bass;
-    this.springVelocity += (-this.rock * 105 - this.springVelocity * 10) * dt;
-    this.rock += this.springVelocity * dt;
-
-    const smoky = state.failed ? state.failureAge < 10 : state.critical;
-    if (smoky && this.time - this.lastSmoke > 0.092) {
-      this.lastSmoke = this.time;
-      this.emitParticle("smoke", state.speed, state.failed ? 1 : state.bass);
-    }
-    const sparks = (state.critical && state.bass > 0.35) || (state.failed && state.failureAge < 1.5);
-    if (sparks && this.time - this.lastSpark > 0.085) {
-      this.lastSpark = this.time;
-      for (let i = 0; i < 3; i += 1) this.emitParticle("spark", state.speed, 1);
-    }
+    this.heaveVelocity += (-this.heave * 88 - this.heaveVelocity * 9) * dt;
+    this.heave += this.heaveVelocity * dt;
+    this.pitchVelocity += (-this.pitch * 72 - this.pitchVelocity * 8) * dt;
+    this.pitch += this.pitchVelocity * dt;
+    for (const ring of this.rings) ring.age += dt;
+    while (this.rings[0]?.age > 0.96) this.rings.shift();
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.drawCity(w, h);
@@ -130,33 +169,44 @@ class NightScene {
     const ground = h * (w < 540 ? 0.865 : 0.895);
     const y = ground - ch;
     const cfg = CAR_SPRITES[state.car];
-    const waveX = x + cw * 0.27;
-    const waveY = y + ch * 0.55;
+    const parts = this.carParts[state.car] ??= splitCar(car, cfg.hubs);
+    const waveX = x + cw * 0.48;
+    const waveY = y + ch * 0.71;
+    const roadJitter = Math.sin(this.rotation * 1.41) * Math.min(state.speed / 65, 1) * 0.74;
+    const chatter = Math.sin(this.time * 68) * state.shake * 1.6 * motion;
+    const bounce = (chatter + roadJitter * 0.57 + this.heave) * Math.max(0.64, scale);
+    const sway = this.pitch + Math.sin(this.time * 24) * state.shake * 0.006 * motion;
+    const sin = Math.sin(sway);
+    const cos = Math.cos(sway);
+    const midpointX = x + cw / 2;
+    const midpointY = y + ch / 2 + bounce;
+    const project = ([px, py]) => {
+      const dx = (px - 0.5) * cw;
+      const dy = (py - 0.5) * ch;
+      return [midpointX + dx * cos - dy * sin, midpointY + dx * sin + dy * cos];
+    };
 
-    this.drawLights(x, y, cw, ch, cfg, state);
+    this.drawLights(project(cfg.lamp), project(cfg.tail), cw, ch, ground, state);
     ctx.drawImage(this.shadow, x - cw * 0.08, ground - ch * 0.14, cw * 1.16, ch * 0.33);
     ctx.save();
     ctx.globalAlpha = 0.35;
     ctx.drawImage(this.shadow, x + cw * 0.08, ground - ch * 0.046, cw * 0.84, ch * 0.12);
     ctx.restore();
 
-    this.drawWaves(dt, waveX, waveY, cw);
-    const roadJitter = Math.sin(this.rotation * 1.41) * Math.min(state.speed / 65, 1) * 0.42;
-    const chatter = Math.sin(this.time * 68) * state.shake * 1.65;
-    const bounce = (chatter + roadJitter - this.rock) * motion * Math.max(0.55, scale);
-    const sway = this.rock * 0.005 + Math.sin(this.time * 24) * state.shake * 0.006 * motion;
+    this.drawWaves(waveX, waveY, cw, false);
+    this.drawWheels(parts.wheels, cfg, x, y, cw, ch, roadJitter);
 
     ctx.save();
-    ctx.translate(x + cw / 2, y + ch / 2 + bounce);
+    ctx.translate(midpointX, midpointY);
     ctx.rotate(sway);
     ctx.translate(-cw / 2, -ch / 2);
-    ctx.drawImage(car, 0, 0, cw, ch);
-    this.drawWheels(car, cfg, cw, ch);
-    this.drawPanels(car, cfg, cw, ch, state, chatter * motion);
+    ctx.drawImage(parts.body, 0, 0, cw, ch);
+    this.drawPanels(parts.body, cfg, cw, ch, state, chatter);
     this.drawDamage(cw, ch, state);
     this.drawLampFaces(cw, ch, cfg, state);
     ctx.restore();
-    this.drawParticles(dt, waveX, y + ch * 0.36, Math.max(0.6, scale));
+    this.drawWaves(waveX, waveY, cw, true);
+    this.updateExhaust(dt, state, impact, project, Math.max(0.64, scale));
   }
 
   drawCity(w, h) {
@@ -196,18 +246,14 @@ class NightScene {
     }
   }
 
-  drawLights(x, y, w, h, cfg, state) {
+  drawLights([fx, fy], [bx, by], w, h, ground, state) {
     if (!state.lights) return;
     const { ctx } = this;
-    const fx = x + w * cfg.lamp[0];
-    const fy = y + h * cfg.lamp[1];
-    const bx = x + w * cfg.tail[0];
-    const by = y + h * cfg.tail[1];
     const beam = Math.max(90, w * 0.43);
-    const power = Math.max(0.36, Math.min(1, (state.volts - 7) / 6));
+    const [headlight, taillight] = this.lampPower(state.volts);
     ctx.save();
     ctx.globalCompositeOperation = "screen";
-    ctx.globalAlpha = power;
+    ctx.globalAlpha = headlight;
     const light = ctx.createLinearGradient(fx, 0, fx + beam, 0);
     light.addColorStop(0, "#cdf0ff9a");
     light.addColorStop(0.24, "#83d7ff32");
@@ -221,10 +267,17 @@ class NightScene {
     ctx.closePath();
     ctx.fill();
     ctx.drawImage(this.cyanGlow, fx - h * 0.14, fy - h * 0.22, h * 0.53, h * 0.46);
-    ctx.drawImage(this.cyanGlow, fx - h * 0.17, y + h * 0.83, w * 0.47, h * 0.39);
+    ctx.drawImage(this.cyanGlow, fx - h * 0.17, ground - h * 0.17, w * 0.47, h * 0.39);
+    ctx.globalAlpha = taillight;
     ctx.drawImage(this.redGlow, bx - h * 0.21, by - h * 0.17, h * 0.43, h * 0.37);
-    ctx.drawImage(this.redGlow, bx - w * 0.14, y + h * 0.82, w * 0.25, h * 0.35);
+    ctx.drawImage(this.redGlow, bx - w * 0.14, ground - h * 0.18, w * 0.25, h * 0.35);
     ctx.restore();
+  }
+
+  lampPower(volts) {
+    const front = Math.max(0, Math.min(1, (volts - 7) / 6.7));
+    const rear = Math.max(0, Math.min(1, (volts - 5.2) / 8.5));
+    return [0.02 + 0.98 * front ** 1.65, 0.05 + 0.95 * rear ** 0.9];
   }
 
   drawLampFaces(w, h, cfg, state) {
@@ -233,57 +286,47 @@ class NightScene {
     const diameter = Math.max(7, h * 0.095);
     ctx.save();
     ctx.globalCompositeOperation = "screen";
-    ctx.globalAlpha = Math.max(0.3, Math.min(1, (state.volts - 7) / 6));
-    for (const [glow, [x, y]] of [[this.cyanGlow, cfg.lamp], [this.redGlow, cfg.tail]]) {
+    const levels = this.lampPower(state.volts);
+    for (const [index, [glow, [x, y]]] of [[this.cyanGlow, cfg.lamp], [this.redGlow, cfg.tail]].entries()) {
+      ctx.globalAlpha = levels[index];
       ctx.drawImage(glow, x * w - diameter * 0.53, y * h - diameter * 0.66, diameter * 1.06, diameter * 1.32);
     }
     ctx.restore();
   }
 
-  drawWaves(dt, x, y, w) {
+  drawWaves(x, y, w, foreground) {
+    if (!this.rings.length) return;
     const { ctx } = this;
     ctx.save();
-    for (let i = this.rings.length - 1; i >= 0; i -= 1) {
-      const ring = this.rings[i];
-      ring.age += dt;
-      if (ring.age > 1.05) {
-        this.rings.splice(i, 1);
-        continue;
+    for (const ring of this.rings) {
+      const progress = ring.age / 0.96;
+      const radius = w * (0.19 + progress * 0.64);
+      const alpha = ring.intensity * (1 - progress) ** 1.3;
+      ctx.globalAlpha = alpha * (foreground ? 0.57 : 0.76);
+      ctx.strokeStyle = foreground ? "#82e9ff" : "#62d1ff";
+      ctx.lineWidth = 1.25 + 1.8 * (1 - progress);
+      ctx.beginPath();
+      ctx.ellipse(x, y, radius, radius * 0.46, 0, 0, foreground ? Math.PI : Math.PI * 2);
+      ctx.stroke();
+      if (!foreground) {
+        ctx.globalAlpha = alpha * 0.28;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(x, y, radius * 1.09, radius * 0.49, 0, 0, Math.PI * 2);
+        ctx.stroke();
       }
-      const radius = w * (0.07 + ring.age * 0.46);
-      const alpha = (1 - ring.age / 1.05) * ring.intensity;
-      ctx.globalAlpha = alpha * 0.33;
-      ctx.fillStyle = "#53bef419";
-      ctx.strokeStyle = "#58c9ff";
-      ctx.lineWidth = 2.4 - ring.age;
-      ctx.beginPath();
-      ctx.arc(x, y, radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.globalAlpha = alpha * 0.19;
-      ctx.lineWidth = 0.7;
-      ctx.beginPath();
-      ctx.arc(x, y, radius * 1.11, 0, Math.PI * 2);
-      ctx.stroke();
     }
     ctx.restore();
   }
 
-  drawWheels(img, cfg, w, h) {
-    if (!this.rotation) return;
+  drawWheels(wheels, cfg, x, y, w, h, roadJitter) {
     const { ctx } = this;
-    const radius = w * 0.051;
-    const ratio = img.naturalWidth / w;
-    for (const [px, py] of cfg.hubs) {
-      const x = w * px;
-      const y = h * py;
+    const radius = w * 0.067;
+    for (const [index, [px, py]] of cfg.hubs.entries()) {
       ctx.save();
-      ctx.translate(x, y);
+      ctx.translate(x + w * px, y + h * py + roadJitter * (index ? -0.75 : 1));
       ctx.rotate(this.rotation);
-      ctx.beginPath();
-      ctx.arc(0, 0, radius, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.drawImage(img, (x - radius) * ratio, (y - radius) * ratio, radius * 2 * ratio, radius * 2 * ratio, -radius, -radius, radius * 2, radius * 2);
+      ctx.drawImage(wheels[index], -radius, -radius, radius * 2, radius * 2);
       ctx.restore();
     }
   }
@@ -369,19 +412,42 @@ class NightScene {
     ctx.restore();
   }
 
-  emitParticle(kind, speed, intensity) {
+  updateExhaust(dt, state, impact, project, scale) {
+    const electrical = Math.min(1, state.electricalStress / 3.5);
+    const thermal = Math.max(0, (state.heat - 75) / 47);
+    const load = state.critical ? Math.min(1, 0.29 + electrical * 0.51 + thermal * 0.54) : 0;
+    const target = state.failed ? Math.max(0, 1 - state.failureAge / 8) : load;
+    this.smokeDensity += (target - this.smokeDensity) * (1 - Math.exp(-4.2 * dt));
+    if (this.smokeDensity > 0.08 && this.time - this.lastSmoke > 0.155 - this.smokeDensity * 0.105) {
+      this.lastSmoke = this.time;
+      this.emitParticle("smoke", project([0.72, 0.39]), state.speed, this.smokeDensity, scale);
+    }
+
+    const sparking = state.failed ? state.failureAge < 1.4 : state.critical && state.bass > 0.32;
+    const spacing = impact ? 0.075 : 0.22;
+    if (sparking && this.time - this.lastSpark > spacing) {
+      this.lastSpark = this.time;
+      this.emitParticle("spark", project([0.24, 0.35]), state.speed, Math.max(load, impact), scale);
+      this.emitParticle("spark", project([0.77, 0.39]), state.speed, Math.max(load, impact), scale);
+      this.emitParticle("spark", project([0.77, 0.39]), state.speed, Math.max(load, impact), scale);
+    }
+    this.drawParticles(dt, scale);
+  }
+
+  emitParticle(kind, [x, y], speed, intensity, scale) {
     if (this.particles.length >= 100) return;
     const spark = kind === "spark";
     this.particles.push({
-      kind, age: 0, x: (Math.random() - 0.5) * 16, y: 0,
-      dx: (Math.random() - (spark ? 0.55 : 0.6)) * (spark ? 150 : 34) - speed * 0.33,
-      dy: -(Math.random() * (spark ? 106 : 19) + (spark ? 23 : 21)),
-      size: spark ? 0.8 + Math.random() * 1.45 : 19 + Math.random() * 24,
-      life: spark ? 0.23 + Math.random() * 0.32 : 0.9 + intensity * 0.67
+      kind, age: 0, x: x + (Math.random() - 0.5) * 12 * scale, y,
+      dx: (Math.random() - (spark ? 0.55 : 0.6)) * (spark ? 155 : 35) - speed * 0.43,
+      dy: -(Math.random() * (spark ? 108 : 33) + (spark ? 24 : 34)),
+      size: spark ? 1 + Math.random() * 1.65 : 28 + Math.random() * 22 + intensity * 17,
+      intensity,
+      life: spark ? 0.29 + Math.random() * 0.32 : 1.25 + intensity * 0.86
     });
   }
 
-  drawParticles(dt, x, y, scale) {
+  drawParticles(dt, scale) {
     const { ctx } = this;
     ctx.save();
     for (let i = this.particles.length - 1; i >= 0; i -= 1) {
@@ -391,11 +457,11 @@ class NightScene {
         this.particles.splice(i, 1);
         continue;
       }
-      leaf.x += leaf.dx * dt;
-      leaf.y += leaf.dy * dt;
+      leaf.x += leaf.dx * dt * scale;
+      leaf.y += leaf.dy * dt * scale;
       const fade = 1 - leaf.age / leaf.life;
-      const px = x + leaf.x * scale;
-      const py = y + leaf.y * scale;
+      const px = leaf.x;
+      const py = leaf.y;
       if (leaf.kind === "spark") {
         leaf.dy += 200 * dt;
         ctx.globalAlpha = fade * 0.94;
@@ -406,8 +472,8 @@ class NightScene {
         ctx.lineTo(px - leaf.dx * 0.032 * scale, py - leaf.dy * 0.032 * scale);
         ctx.stroke();
       } else {
-        const size = leaf.size * (1 + leaf.age * 1.24) * scale;
-        ctx.globalAlpha = fade * 0.58;
+        const size = leaf.size * (1 + leaf.age * 0.94) * scale;
+        ctx.globalAlpha = fade * (0.29 + leaf.intensity * 0.49);
         ctx.drawImage(this.smoke, px - size / 2, py - size / 2, size, size);
       }
     }
