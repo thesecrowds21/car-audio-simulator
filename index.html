@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d15">
+  <meta name="description" content="Интерактивный симулятор автомобильной аудиосистемы. Настройте бас, включите музыку и испытайте ВАЗ в ночном городе.">
+  <title>Car Audio Simulator</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./audio.js"></script>
+  <script defer src="./scene.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h2l2-5 3 10 3-14 3 16 2-7h3"/></symbol>
+    <symbol id="i-engine" viewBox="0 0 24 24"><path d="M4 10v7m2-6h3l3-3h5l2 3h2v7h-3l-2 2h-5l-4-4H4m9-8V5m-3 0h6M2 12v3"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></symbol>
+    <symbol id="i-min" viewBox="0 0 24 24"><path d="M4 8h4V4m8 0v4h4M8 20v-4H4m12 4v-4h4"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h4m4 0h8M4 12h8m4 0h4M4 18h2m4 0h10"/><circle cx="10" cy="6" r="2"/><circle cx="14" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zm13 0a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/></symbol>
+    <symbol id="i-bass" viewBox="0 0 24 24"><path d="M3 14v-4m4 7V7m5 13V4m5 13V7m4 7v-4"/></symbol>
+    <symbol id="i-window" viewBox="0 0 24 24"><path d="M3 17 7 7h8l6 5v5zm4 0 1-3m5-7v10"/></symbol>
+    <symbol id="i-speed" viewBox="0 0 24 24"><path d="M4 18a9 9 0 1 1 16 0M12 14l4-4m-9 5H5m7-8v2m7 6h-2"/><circle cx="12" cy="14" r="1"/></symbol>
+    <symbol id="i-car" viewBox="0 0 24 24"><path d="M3 16v-5l2-1 2-5h10l2 5 2 1v5zm2 0v2m14-2v2M5 10h14m-13 3h2m8 0h2"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-12h-8z"/></symbol>
+    <symbol id="i-temp" viewBox="0 0 24 24"><path d="M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0zm2-6v8"/><circle cx="12" cy="18" r="1"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6zm-3 9 2 2 4-4"/></symbol>
+    <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14 7 17 4a5 5 0 0 0-6 6l-7 7a2 2 0 0 0 3 3l7-7a5 5 0 0 0 6-6l-3 3z"/></symbol>
+    <symbol id="i-light" viewBox="0 0 24 24"><path d="M12 5h3a6 7 0 0 1 0 14h-3zM3 7l5 2M3 12h5m-5 5 5-2"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14" stroke-width="3.3"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M9 8l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2"/><ellipse cx="17" cy="16" rx="3" ry="2"/></symbol>
+    <symbol id="i-loop" viewBox="0 0 24 24"><path d="M19 11V8a3 3 0 0 0-3-3H5m3-3L5 5l3 3M5 13v3a3 3 0 0 0 3 3h11m-3-3 3 3-3 3"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zm2 0V8a4 4 0 0 1 8 0v3m-4 4v1"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./" aria-label="Car Audio Simulator, главная">
+        <span class="brand-icon"><svg class="icon"><use href="#i-wave"/></svg></span>
+        <span>CAR AUDIO<span class="brand-accent"> SIMULATOR</span></span>
+      </a>
+      <div class="top-actions">
+        <button id="engine" class="button engine" type="button" aria-pressed="true" aria-label="Двигатель">
+          <svg class="icon"><use href="#i-engine"/></svg><span>Двигатель</span><i class="indicator"></i>
+        </button>
+        <button id="fullscreen" class="button icon-button" type="button" title="На весь экран" aria-label="На весь экран" aria-pressed="false">
+          <svg class="icon"><use href="#i-full"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="page-heading">
+      <div><h1>Акустический стенд</h1><p>Настройте звук и испытайте автомобиль в ночном городе.</p></div>
+      <span class="live"><i></i> В РЕАЛЬНОМ ВРЕМЕНИ</span>
+    </div>
+
+    <div class="dashboard">
+      <div class="main-column">
+        <section class="scene panel" aria-label="Ночная поездка">
+          <canvas id="scene" role="img" aria-label="Автомобиль в ночном городе. Кузов и звуковые волны реагируют на бас."></canvas>
+          <div class="scene-shade"></div>
+          <div class="scene-top">
+            <label class="car-picker">
+              <svg class="icon"><use href="#i-car"/></svg>
+              <select id="car" aria-label="Автомобиль">
+                <option value="2107">ВАЗ-2107</option>
+                <option value="2104">ВАЗ-2104</option>
+              </select>
+              <svg class="picker-arrow icon"><use href="#i-chevron"/></svg>
+            </label>
+            <button id="lights" class="button icon-button light-button" type="button" aria-label="Фары" title="Фары" aria-pressed="true"><svg class="icon"><use href="#i-light"/></svg></button>
+          </div>
+          <div class="scene-bottom">
+            <div class="scene-location"><i></i><span>Ночной город</span></div>
+            <div class="speed-readout"><svg class="icon"><use href="#i-speed"/></svg><strong id="actual-speed">0</strong><span>км/ч</span></div>
+          </div>
+        </section>
+
+        <section class="telemetry panel" aria-labelledby="telemetry-heading">
+          <div class="section-title telemetry-title">
+            <h2 id="telemetry-heading"><svg class="icon"><use href="#i-wave"/></svg>Телеметрия</h2>
+            <span class="live small"><i></i> LIVE</span>
+          </div>
+          <div class="metrics">
+            <div class="metric"><span><svg class="icon"><use href="#i-bass"/></svg>Уровень баса</span><div><strong id="bass-value">0</strong><small>%</small></div></div>
+            <div class="metric"><span><svg class="icon"><use href="#i-car"/></svg>Износ кузова</span><div><strong id="wear-value">0</strong><small>%</small></div></div>
+            <div class="metric"><span><svg class="icon"><use href="#i-bolt"/></svg>Напряжение</span><div><strong id="volts-value">14,2</strong><small>В</small></div></div>
+            <div class="metric"><span><svg class="icon"><use href="#i-temp"/></svg>Усилитель</span><div><strong id="heat-value">26</strong><small>°C</small></div></div>
+            <div class="metric"><span><svg class="icon"><use href="#i-volume"/></svg>Давление</span><div><strong id="spl-value">30</strong><small>дБ</small></div></div>
+            <div class="metric"><span><svg class="icon"><use href="#i-shield"/></svg>Аудиосистема</span><div id="system-state" class="system-state" data-state="normal"><i></i><strong>Норма</strong></div></div>
+          </div>
+        </section>
+
+        <section class="player panel" aria-label="Аудиоплеер">
+          <div class="player-main">
+            <button id="play" class="play-button" type="button" title="Воспроизвести" aria-label="Воспроизвести"><svg class="icon"><use href="#i-play"/></svg></button>
+            <div class="track">
+              <div id="track-title" class="track-title">Night Drive</div>
+              <div id="track-kind" class="track-kind">Демо-бит · 92 BPM</div>
+            </div>
+            <canvas id="spectrum" class="spectrum" aria-hidden="true"></canvas>
+            <button id="demo" class="button icon-button demo-button" type="button" title="Загрузить демо-бит" aria-label="Загрузить демо-бит" hidden><svg class="icon"><use href="#i-music"/></svg></button>
+            <button id="loop" class="button icon-button repeat-button" type="button" title="Повтор трека" aria-label="Повтор трека" aria-pressed="true"><svg class="icon"><use href="#i-loop"/></svg></button>
+            <label class="button upload-button" for="upload" title="Загрузить трек"><svg class="icon"><use href="#i-upload"/></svg><span>Загрузить трек</span><span class="upload-short" aria-hidden="true">Трек</span></label>
+            <input id="upload" type="file" accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg" aria-label="Загрузить свой трек" class="visually-hidden">
+          </div>
+          <div class="timeline">
+            <span id="elapsed">0:00</span>
+            <input id="seek" type="range" min="0" max="1" value="0" step="0.05" aria-label="Позиция воспроизведения" disabled>
+            <span id="duration">0:20</span>
+          </div>
+          <p id="audio-error" class="audio-error" role="status" hidden></p>
+        </section>
+      </div>
+
+      <aside class="control panel" aria-labelledby="control-heading">
+        <div class="section-title control-title"><h2 id="control-heading"><svg class="icon"><use href="#i-sliders"/></svg>Управление</h2></div>
+        <div class="control-sliders">
+          <div class="control-range">
+            <div><label for="volume"><svg class="icon"><use href="#i-volume"/></svg>Громкость</label><output id="volume-label" for="volume">65%</output></div>
+            <input id="volume" type="range" min="0" max="100" value="65" style="--fill:65%">
+          </div>
+          <div class="control-range">
+            <div><label for="boost"><svg class="icon"><use href="#i-bass"/></svg>Усиление баса</label><output id="boost-label" for="boost">50%</output></div>
+            <input id="boost" type="range" min="0" max="100" value="50" style="--fill:50%">
+          </div>
+          <div class="control-range">
+            <div><label for="windows"><svg class="icon"><use href="#i-window"/></svg>Открытие окон</label><output id="windows-label" for="windows">25%</output></div>
+            <input id="windows" type="range" min="0" max="100" value="25" style="--fill:25%">
+          </div>
+          <div class="control-range">
+            <div><label for="speed"><svg class="icon"><use href="#i-speed"/></svg>Скорость</label><output id="speed-label" for="speed">0 км/ч</output></div>
+            <input id="speed" type="range" min="0" max="200" value="0" style="--fill:0%">
+          </div>
+        </div>
+
+        <div class="equipment">
+          <h3><svg class="icon"><use href="#i-grid"/></svg>Оборудование</h3>
+          <div class="equipment-row"><label for="subwoofer">Сабвуфер</label><div class="select-wrap"><select id="subwoofer"><option value="500">500 Вт</option><option value="1000" selected>1 000 Вт</option><option value="2000">2 000 Вт</option><option value="3500">3 500 Вт</option></select><svg class="icon"><use href="#i-chevron"/></svg></div></div>
+          <div class="equipment-row"><label for="amplifier">Усилитель</label><div class="select-wrap"><select id="amplifier"><option value="400">400 Вт</option><option value="800" selected>800 Вт</option><option value="1600">1 600 Вт</option><option value="2800">2 800 Вт</option></select><svg class="icon"><use href="#i-chevron"/></svg></div></div>
+          <div class="equipment-row"><label for="battery">Аккумулятор</label><div class="select-wrap"><select id="battery"><option value="45">45 А·ч</option><option value="60" selected>60 А·ч</option><option value="90">90 А·ч</option><option value="120">120 А·ч</option></select><svg class="icon"><use href="#i-chevron"/></svg></div></div>
+        </div>
+
+        <div class="control-actions">
+          <button id="max-load" class="button max-load" type="button" aria-pressed="false"><svg class="icon"><use href="#i-bolt"/></svg>Макс. нагрузка</button>
+          <button id="repair" class="button repair" type="button" title="Ремонт автомобиля" aria-label="Ремонт автомобиля"><svg class="icon"><use href="#i-wrench"/></svg>Ремонт</button>
+        </div>
+      </aside>
+    </div>
+
+    <footer><span><svg class="icon"><use href="#i-lock"/></svg>Музыка обрабатывается в вашем браузере</span><span>MP3 <b>·</b> WAV <b>·</b> OGG</span></footer>
+    <div id="notice" class="notice" role="status" hidden></div>
+  </main>
+</body>
+</html>
