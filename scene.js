@@ -99,14 +99,12 @@ class NightScene {
     this.carParts = {};
     this.cyanGlow = haze(128, "#7acfff");
     this.redGlow = haze(128, "#ff3649");
-    this.smoke = haze(96, "#b2becdd0");
     this.cloud = haze(128, "#505a8a47");
     this.shadow = haze(128, "#000");
     this.cityDistance = 0;
     this.roadDistance = 0;
     this.rotation = 0;
     this.time = 0;
-    this.particles = [];
     this.rings = [];
     this.resetEffects();
     this.reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -123,16 +121,12 @@ class NightScene {
   }
 
   resetEffects() {
-    this.particles.length = 0;
     this.rings.length = 0;
     this.heave = 0;
     this.heaveVelocity = 0;
     this.pitch = 0;
     this.pitchVelocity = 0;
-    this.smokeDensity = 0;
     this.lastHit = -2;
-    this.lastSmoke = -2;
-    this.lastSpark = -2;
   }
 
   update(dt, state, impact) {
@@ -202,11 +196,9 @@ class NightScene {
     ctx.translate(-cw / 2, -ch / 2);
     ctx.drawImage(parts.body, 0, 0, cw, ch);
     this.drawPanels(parts.body, cfg, cw, ch, state, chatter);
-    this.drawDamage(cw, ch, state);
     this.drawLampFaces(cw, ch, cfg, state);
     ctx.restore();
     this.drawWaves(waveX, waveY, cw, true);
-    this.updateExhaust(dt, state, impact, project, Math.max(0.64, scale));
   }
 
   drawCity(w, h) {
@@ -378,105 +370,5 @@ class NightScene {
       }
       ctx.restore();
     }
-  }
-
-  drawDamage(w, h, state) {
-    const { ctx } = this;
-    if (state.failed) {
-      ctx.save();
-      this.panelPath([[0.075, 0.4], [0.26, 0.39], [0.25, 0.62], [0.081, 0.577]], w, h);
-      ctx.clip();
-      ctx.globalAlpha = 0.68;
-      ctx.drawImage(this.shadow, w * 0.075, h * 0.24, w * 0.21, h * 0.48);
-      ctx.restore();
-    }
-    if (state.wear < 13) return;
-    const scratches = [
-      [0.16, 0.53, 0.074, -0.04], [0.58, 0.61, 0.054, 0.026],
-      [0.42, 0.69, -0.055, 0.027], [0.73, 0.50, 0.053, 0.015],
-      [0.194, 0.47, -0.084, -0.013], [0.54, 0.18, 0.042, 0.063],
-      [0.61, 0.164, -0.018, 0.13], [0.33, 0.20, 0.044, 0.092]
-    ];
-    ctx.save();
-    for (const [index, [x, y, dx, dy]] of scratches.entries()) {
-      ctx.globalAlpha = Math.max(0, Math.min(0.68, (state.wear - 13 - index * 9) / 33));
-      ctx.lineWidth = Math.max(0.7, w * 0.0025);
-      ctx.strokeStyle = index < 5 ? "#3d3f4b" : "#bdf2ff";
-      ctx.beginPath();
-      ctx.moveTo(x * w, y * h);
-      ctx.lineTo((x + dx * 0.45) * w, (y + dy * 0.25) * h);
-      ctx.lineTo((x + dx * 0.53) * w, (y + dy * 0.65 + 0.007) * h);
-      ctx.lineTo((x + dx) * w, (y + dy) * h);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  updateExhaust(dt, state, impact, project, scale) {
-    const electrical = Math.min(1, state.electricalStress / 3.5);
-    const thermal = Math.max(0, (state.heat - 75) / 47);
-    const load = state.critical ? Math.min(1, 0.29 + electrical * 0.51 + thermal * 0.54) : 0;
-    const target = state.failed ? Math.max(0, 1 - state.failureAge / 8) : load;
-    this.smokeDensity += (target - this.smokeDensity) * (1 - Math.exp(-4.2 * dt));
-    if (this.smokeDensity > 0.08 && this.time - this.lastSmoke > 0.155 - this.smokeDensity * 0.105) {
-      this.lastSmoke = this.time;
-      this.emitParticle("smoke", project([0.72, 0.39]), state.speed, this.smokeDensity, scale);
-    }
-
-    const sparking = state.failed ? state.failureAge < 1.4 : state.critical && state.bass > 0.32;
-    const spacing = impact ? 0.075 : 0.22;
-    if (sparking && this.time - this.lastSpark > spacing) {
-      this.lastSpark = this.time;
-      this.emitParticle("spark", project([0.24, 0.35]), state.speed, Math.max(load, impact), scale);
-      this.emitParticle("spark", project([0.77, 0.39]), state.speed, Math.max(load, impact), scale);
-      this.emitParticle("spark", project([0.77, 0.39]), state.speed, Math.max(load, impact), scale);
-    }
-    this.drawParticles(dt, scale);
-  }
-
-  emitParticle(kind, [x, y], speed, intensity, scale) {
-    if (this.particles.length >= 100) return;
-    const spark = kind === "spark";
-    this.particles.push({
-      kind, age: 0, x: x + (Math.random() - 0.5) * 12 * scale, y,
-      dx: (Math.random() - (spark ? 0.55 : 0.6)) * (spark ? 155 : 35) - speed * 0.43,
-      dy: -(Math.random() * (spark ? 108 : 33) + (spark ? 24 : 34)),
-      size: spark ? 1 + Math.random() * 1.65 : 28 + Math.random() * 22 + intensity * 17,
-      intensity,
-      life: spark ? 0.29 + Math.random() * 0.32 : 1.25 + intensity * 0.86
-    });
-  }
-
-  drawParticles(dt, scale) {
-    const { ctx } = this;
-    ctx.save();
-    for (let i = this.particles.length - 1; i >= 0; i -= 1) {
-      const leaf = this.particles[i];
-      leaf.age += dt;
-      if (leaf.age >= leaf.life) {
-        this.particles.splice(i, 1);
-        continue;
-      }
-      leaf.x += leaf.dx * dt * scale;
-      leaf.y += leaf.dy * dt * scale;
-      const fade = 1 - leaf.age / leaf.life;
-      const px = leaf.x;
-      const py = leaf.y;
-      if (leaf.kind === "spark") {
-        leaf.dy += 200 * dt;
-        ctx.globalAlpha = fade * 0.94;
-        ctx.strokeStyle = "#ffb46e";
-        ctx.lineWidth = leaf.size;
-        ctx.beginPath();
-        ctx.moveTo(px, py);
-        ctx.lineTo(px - leaf.dx * 0.032 * scale, py - leaf.dy * 0.032 * scale);
-        ctx.stroke();
-      } else {
-        const size = leaf.size * (1 + leaf.age * 0.94) * scale;
-        ctx.globalAlpha = fade * (0.29 + leaf.intensity * 0.49);
-        ctx.drawImage(this.smoke, px - size / 2, py - size / 2, size, size);
-      }
-    }
-    ctx.restore();
   }
 }

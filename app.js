@@ -7,26 +7,21 @@ const approach = (current, target, rate, dt) => current + (target - current) * (
 const player = new CarAudioPlayer();
 const scene = new NightScene(byId("scene"));
 const ui = Object.fromEntries([
-  "engine", "fullscreen", "car", "lights", "actual-speed", "bass-value", "wear-value",
-  "volts-value", "heat-value", "spl-value", "system-state", "play", "track-title",
+  "engine", "fullscreen", "car", "lights", "actual-speed", "bass-value",
+  "volts-value", "spl-value", "play", "track-title",
   "track-kind", "spectrum", "demo", "loop", "upload", "elapsed", "seek", "duration",
   "audio-error", "volume", "boost", "windows", "speed", "subwoofer", "amplifier",
-  "battery", "max-load", "repair", "notice"
+  "battery", "notice"
 ].map((id) => [id, byId(id)]));
-const systemLabel = ui["system-state"].querySelector("strong");
 const spectrumContext = ui.spectrum.getContext("2d");
 const sliders = ["volume", "boost", "windows", "speed"];
 const hardware = ["subwoofer", "amplifier", "battery"];
-const preset = { volume: 100, boost: 100, windows: 0, subwoofer: 3500, amplifier: 2800, battery: 45 };
-const statusNames = { normal: "Норма", warning: "Нагрузка", critical: "Критично", failed: "Отказ" };
 const config = Object.fromEntries([...sliders, ...hardware].map((key) => [key, Number(ui[key].value)]));
 const state = {
-  car: ui.car.value, engine: true, lights: true, speed: 0, bass: 0, wear: 0,
-  heat: 26, volts: 14.2, spl: 30, open: 0.25, shake: 0, batteryCharge: 0.99,
-  critical: false, failed: false, failureAge: 0, electricalStress: 0
+  car: ui.car.value, engine: true, lights: true, speed: 0, bass: 0,
+  volts: 14.2, spl: 30, open: config.windows / 100, shake: 0
 };
 
-let restorePreset = null;
 let trackRequest = null;
 let playPending = false;
 let noticeTimer;
@@ -82,10 +77,6 @@ player.onPlaybackError = () => {
 };
 
 async function startPlayback() {
-  if (state.failed) {
-    showNotice("Аудиосистема вышла из строя. Нажмите «Ремонт».");
-    return;
-  }
   if (playPending || player.playing) return;
   playPending = true;
   showAudioError();
@@ -119,39 +110,19 @@ function setSlider(key, value) {
   range.style.setProperty("--fill", (100 * config[key] / Number(range.max)) + "%");
 }
 
-function applyConfig(values) {
-  for (const [key, value] of Object.entries(values)) {
-    if (sliders.includes(key)) setSlider(key, value);
-    else {
-      ui[key].value = value;
-      config[key] = Number(ui[key].value);
-    }
-  }
-  player.setMix(config.volume, config.boost);
-}
-
-function deactivatePreset(restore) {
-  if (!restorePreset) return;
-  if (restore) applyConfig(restorePreset);
-  restorePreset = null;
-  ui["max-load"].setAttribute("aria-pressed", "false");
-}
-
 for (const key of sliders) {
   setSlider(key, config[key]);
   ui[key].addEventListener("input", () => {
-    if (key in preset) deactivatePreset(false);
     setSlider(key, ui[key].value);
-    if (key === "volume" || key === "boost") player.setMix(config.volume, config.boost);
+    if (key !== "speed") player.setMix(config.volume, config.boost, config.windows);
   });
 }
 for (const key of hardware) {
   ui[key].addEventListener("change", () => {
-    deactivatePreset(false);
     config[key] = Number(ui[key].value);
   });
 }
-player.setMix(config.volume, config.boost);
+player.setMix(config.volume, config.boost, config.windows);
 
 ui.play.addEventListener("click", togglePlayback);
 ui.loop.addEventListener("click", () => {
@@ -226,46 +197,8 @@ ui.lights.addEventListener("click", () => {
 });
 ui.car.addEventListener("change", () => {
   state.car = ui.car.value;
-  repairVehicle();
-  showNotice("Выбран " + ui.car.selectedOptions[0].textContent + ".");
-});
-
-ui["max-load"].addEventListener("click", async () => {
-  if (restorePreset) {
-    deactivatePreset(true);
-    showNotice("Восстановлены предыдущие настройки.");
-    return;
-  }
-  if (state.failed) {
-    showNotice("Сначала отремонтируйте аудиосистему.");
-    return;
-  }
-  restorePreset = Object.fromEntries(Object.keys(preset).map((key) => [key, config[key]]));
-  applyConfig(preset);
-  ui["max-load"].setAttribute("aria-pressed", "true");
-  showNotice("Максимальная нагрузка включена.");
-  await startPlayback();
-});
-
-function repairVehicle() {
-  deactivatePreset(true);
-  state.wear = 0;
-  state.heat = 26;
-  state.spl = 30;
-  state.bass = 0;
-  state.shake = 0;
-  state.volts = state.engine ? 14.2 : 12.6;
-  state.batteryCharge = 0.99;
-  state.critical = false;
-  state.failed = false;
-  state.failureAge = 0;
-  state.electricalStress = 0;
   scene.resetEffects();
-  renderTelemetry();
-}
-ui.repair.addEventListener("click", () => {
-  repairVehicle();
-  showNotice("Кузов и аудиосистема восстановлены.");
+  showNotice("Выбран " + ui.car.selectedOptions[0].textContent + ".");
 });
 
 function updateFullscreen() {
@@ -310,62 +243,32 @@ function stepPhysics(dt, signal) {
   state.speed = approach(state.speed, targetSpeed, state.engine ? 1.4 : 0.84, dt);
   if (state.speed < 0.06) state.speed = 0;
   state.open = approach(state.open, config.windows / 100, 8, dt);
-  state.bass = approach(state.bass, state.failed ? 0 : signal, signal > state.bass ? 23 : 8, dt);
+  state.bass = approach(state.bass, signal, signal > state.bass ? 23 : 8, dt);
 
   const amplifier = config.amplifier;
   const sub = config.subwoofer;
   const capacity = config.battery;
   const drive = state.bass ** 1.45;
   const ampPower = Math.min(amplifier * 1.25, sub * 1.12) * drive;
-  const demand = ampPower / Math.max(8, state.volts) / 0.79;
+  const nominal = state.engine ? 14.2 : 12.6;
+  const demand = ampPower / nominal / 0.79;
   const alternator = state.engine ? (54 + state.speed * 0.34) : 0;
   const draw = Math.max(0, demand - alternator) + (state.engine ? 0 : state.lights ? 9 : 0);
-  const charge = state.engine ? 0.014 : 0;
-  state.batteryCharge = clamp(state.batteryCharge + dt * (charge - draw / (capacity * 145)), 0.15, 1);
-  const nominal = state.engine ? 14.2 : 11.6 + state.batteryCharge;
-  const sag = draw * (0.024 * 60 / capacity) + demand * 0.0045 + (1 - state.batteryCharge) * 0.58;
-  state.volts = approach(state.volts, clamp(nominal - sag, 7.15, 14.2), 9, dt);
-
-  const stress = clamp(ampPower / amplifier, 0, 1.25);
-  const airflow = 0.025 + state.speed * 0.00022 + state.open * 0.009;
-  const heatIn = state.failed ? 0 : drive ** 1.3 * (2.7 + amplifier * 0.0044) +
-    Math.max(0, stress - 0.75) * 9 + Math.max(0, 11.4 - state.volts) * drive * 1.3;
-  state.heat = clamp(state.heat + dt * (heatIn * 0.46 - (state.heat - 26) * airflow), 26, 160);
+  const sag = draw * (0.013 * 60 / capacity) + demand * 0.003;
+  state.volts = approach(state.volts, clamp(nominal - sag, 9.2, nominal), 9, dt);
 
   const pressure = drive * (Math.sqrt(ampPower / 2700) * 0.56 + 0.49) * (1 - state.open * 0.56);
   state.shake = pressure;
   const ambient = 30 + 0.15 * state.speed;
-  const sound = state.bass * (102 + 27 * Math.sqrt(ampPower / 2700)) * (1 - state.open * 0.25);
+  const sound = state.bass * (102 + 27 * Math.sqrt(ampPower / 2700)) * (0.82 + state.open * 0.18);
   state.spl = approach(state.spl, clamp(ambient + sound, 30, 165), 11, dt);
-  const excess = Math.max(0, pressure - 0.44);
-  const hot = Math.max(0, (state.heat - 68) / 43);
-  if (!state.failed) {
-    state.wear = clamp(state.wear + dt * (excess * 3.8 + hot * drive * 2.05), 0, 100);
-    const electricalLoad = state.volts < 9.4 && drive > 0.55 ? 1 : -0.75;
-    state.electricalStress = clamp(state.electricalStress + dt * electricalLoad, 0, 3.5);
-    state.critical = state.heat >= 87 || state.wear >= 70 || state.electricalStress > 1.45;
-    if (state.heat >= 122 || state.wear >= 100) {
-      state.failed = true;
-      state.critical = true;
-      player.pause();
-      showNotice("Аудиосистема вышла из строя. Нажмите «Ремонт».");
-    }
-  } else {
-    state.failureAge += dt;
-  }
 }
 
 function renderTelemetry() {
   ui["actual-speed"].textContent = Math.round(state.speed);
   ui["bass-value"].textContent = Math.round(100 * state.bass);
-  ui["wear-value"].textContent = Math.floor(state.wear);
   ui["volts-value"].textContent = state.volts.toFixed(1).replace(".", ",");
-  ui["heat-value"].textContent = Math.round(state.heat);
   ui["spl-value"].textContent = Math.round(state.spl);
-  const status = state.failed ? "failed" : state.critical ? "critical" :
-    state.heat >= 62 || state.volts <= 11.7 || state.wear >= 33 ? "warning" : "normal";
-  ui["system-state"].dataset.state = status;
-  systemLabel.textContent = statusNames[status];
 }
 
 function repaintSpectrum() {
@@ -407,7 +310,7 @@ function frame(now) {
   lastFrame = now;
   player.sample();
   stepPhysics(dt, player.bassLevel);
-  scene.update(dt, state, state.failed ? 0 : player.impact);
+  scene.update(dt, state, player.impact);
   if (now - lastUI > 82) {
     lastUI = now;
     renderTelemetry();

@@ -7,10 +7,10 @@
   <meta name="description" content="Интерактивный симулятор автомобильной аудиосистемы. Настройте бас, включите музыку и испытайте ВАЗ в ночном городе.">
   <title>Car Audio Simulator</title>
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
-  <link rel="stylesheet" href="./style.css?v=2">
-  <script defer src="./audio.js?v=2"></script>
-  <script defer src="./scene.js?v=2"></script>
-  <script defer src="./app.js?v=2"></script>
+  <link rel="stylesheet" href="./style.css?v=3">
+  <script defer src="./audio.js?v=3"></script>
+  <script defer src="./scene.js?v=3"></script>
+  <script defer src="./app.js?v=3"></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -26,9 +26,6 @@
     <symbol id="i-car" viewBox="0 0 24 24"><path d="M3 16v-5l2-1 2-5h10l2 5 2 1v5zm2 0v2m14-2v2M5 10h14m-13 3h2m8 0h2"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z"/></symbol>
     <symbol id="i-bolt" viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-12h-8z"/></symbol>
-    <symbol id="i-temp" viewBox="0 0 24 24"><path d="M10 14.5V5a2 2 0 0 1 4 0v9.5a4 4 0 1 1-4 0zm2-6v8"/><circle cx="12" cy="18" r="1"/></symbol>
-    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6zm-3 9 2 2 4-4"/></symbol>
-    <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14 7 17 4a5 5 0 0 0-6 6l-7 7a2 2 0 0 0 3 3l7-7a5 5 0 0 0 6-6l-3 3z"/></symbol>
     <symbol id="i-light" viewBox="0 0 24 24"><path d="M12 5h3a6 7 0 0 1 0 14h-3zM3 7l5 2M3 12h5m-5 5 5-2"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14m6-14v14" stroke-width="3.3"/></symbol>
@@ -91,11 +88,8 @@
           </div>
           <div class="metrics">
             <div class="metric"><span><svg class="icon"><use href="#i-bass"/></svg>Уровень баса</span><div><strong id="bass-value">0</strong><small>%</small></div></div>
-            <div class="metric"><span><svg class="icon"><use href="#i-car"/></svg>Износ кузова</span><div><strong id="wear-value">0</strong><small>%</small></div></div>
             <div class="metric"><span><svg class="icon"><use href="#i-bolt"/></svg>Напряжение</span><div><strong id="volts-value">14,2</strong><small>В</small></div></div>
-            <div class="metric"><span><svg class="icon"><use href="#i-temp"/></svg>Усилитель</span><div><strong id="heat-value">26</strong><small>°C</small></div></div>
             <div class="metric"><span><svg class="icon"><use href="#i-volume"/></svg>Давление</span><div><strong id="spl-value">30</strong><small>дБ</small></div></div>
-            <div class="metric"><span><svg class="icon"><use href="#i-shield"/></svg>Аудиосистема</span><div id="system-state" class="system-state" data-state="normal"><i></i><strong>Норма</strong></div></div>
           </div>
         </section>
 
@@ -141,10 +135,6 @@
               <div><label for="speed"><svg class="icon"><use href="#i-speed"/></svg>Скорость</label><output id="speed-label" for="speed">0 км/ч</output></div>
               <input id="speed" type="range" min="0" max="200" value="0" style="--fill:0%">
             </div>
-          </div>
-          <div class="control-actions">
-            <button id="max-load" class="button max-load" type="button" aria-pressed="false"><svg class="icon"><use href="#i-bolt"/></svg>Макс. нагрузка</button>
-            <button id="repair" class="button repair" type="button" title="Ремонт автомобиля" aria-label="Ремонт автомобиля"><svg class="icon"><use href="#i-wrench"/></svg>Ремонт</button>
           </div>
         </section>
 

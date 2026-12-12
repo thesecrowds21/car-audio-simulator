@@ -15,6 +15,7 @@ class CarAudioPlayer {
     this.loop = true;
     this.volume = 65;
     this.boost = 50;
+    this.windows = 25;
     this.onPlaybackChange = () => {};
     this.onPlaybackError = () => {};
     this.resetDetection();
@@ -36,7 +37,15 @@ class CarAudioPlayer {
     this.punch.type = "peaking";
     this.punch.frequency.value = 65;
     this.punch.Q.value = 0.95;
+    this.mix = this.context.createGain();
+    this.windowLowPass = this.context.createBiquadFilter();
+    this.windowLowPass.type = "lowpass";
+    this.windowLowPass.Q.value = 0.707;
+    this.windowShelf = this.context.createBiquadFilter();
+    this.windowShelf.type = "highshelf";
+    this.windowShelf.frequency.value = 1150;
     this.gain = this.context.createGain();
+    this.detectorGain = this.context.createGain();
     this.limiter = this.context.createDynamicsCompressor();
     this.limiter.threshold.value = -5.5;
     this.limiter.knee.value = 5;
@@ -61,24 +70,66 @@ class CarAudioPlayer {
     this.analyser.fftSize = 4096;
     this.analyser.smoothingTimeConstant = 0.56;
     this.frequencies = new Float32Array(this.analyser.frequencyBinCount);
-    this.subsonic.connect(this.shelf).connect(this.punch).connect(this.gain)
-      .connect(this.limiter).connect(this.ceiling).connect(this.bassAnalyser)
-      .connect(this.analyser).connect(this.context.destination);
-    this.setMix(this.volume, this.boost, true);
+    this.subsonic.connect(this.shelf).connect(this.punch).connect(this.mix);
+    this.punch.connect(this.detectorGain).connect(this.bassAnalyser);
+    this.addPanelResonance();
+    this.mix.connect(this.windowLowPass).connect(this.windowShelf).connect(this.gain)
+      .connect(this.limiter).connect(this.ceiling).connect(this.analyser).connect(this.context.destination);
+    this.setMix(this.volume, this.boost, this.windows, true);
   }
 
-  setMix(volume, boost, immediate = false) {
+  addPanelResonance() {
+    const ctx = this.context;
+    const bassOnly = ctx.createBiquadFilter();
+    bassOnly.type = "lowpass";
+    bassOnly.frequency.value = 107;
+    bassOnly.Q.value = 0.707;
+    const drive = ctx.createGain();
+    drive.gain.value = 6.5;
+    const rattle = ctx.createWaveShaper();
+    // Asymmetry produces even and odd harmonics from the track's bass, including on small speakers.
+    rattle.curve = Float32Array.from({ length: 2049 }, (_, i) => {
+      const sample = i / 1024 - 1;
+      return sample >= 0 ? Math.tanh(sample * 4.3) : 0.57 * Math.tanh(sample * 2.1);
+    });
+    rattle.oversample = "2x";
+    const harmonics = ctx.createBiquadFilter();
+    harmonics.type = "highpass";
+    harmonics.frequency.value = 125;
+    harmonics.Q.value = 0.82;
+    const panel = ctx.createBiquadFilter();
+    panel.type = "peaking";
+    panel.frequency.value = 210;
+    panel.Q.value = 0.85;
+    panel.gain.value = 7;
+    const rollOff = ctx.createBiquadFilter();
+    rollOff.type = "lowpass";
+    rollOff.frequency.value = 740;
+    rollOff.Q.value = 0.707;
+    this.panelGain = ctx.createGain();
+    this.subsonic.connect(bassOnly).connect(drive).connect(rattle).connect(harmonics)
+      .connect(panel).connect(rollOff).connect(this.panelGain).connect(this.mix);
+  }
+
+  setMix(volume, boost, windows, immediate = false) {
     const changed = volume !== this.volume || boost !== this.boost;
     this.volume = volume;
     this.boost = boost;
+    this.windows = windows;
     if (!this.context) return;
     const amount = boost / 100;
+    const open = windows / 100;
     const gain = Math.pow(volume / 100, 1.65) * 0.85 * (1 - 0.19 * amount);
     const now = this.context.currentTime;
+    const fade = immediate ? 0.001 : 0.03;
     if (changed && this.playing) this.mixChangingUntil = now + 0.14;
-    this.gain.gain.setTargetAtTime(gain, now, immediate ? 0.001 : 0.025);
-    this.shelf.gain.setTargetAtTime(amount * 19, now, immediate ? 0.001 : 0.026);
-    this.punch.gain.setTargetAtTime(amount ** 1.35 * 7, now, immediate ? 0.001 : 0.026);
+    this.gain.gain.setTargetAtTime(gain * (0.86 + 0.14 * open), now, fade);
+    this.detectorGain.gain.setTargetAtTime(gain, now, fade);
+    this.shelf.gain.setTargetAtTime(amount * 16, now, fade);
+    this.punch.gain.setTargetAtTime(amount ** 1.25 * 6.5, now, fade);
+    this.panelGain.gain.setTargetAtTime(amount ** 2.15 * (0.79 + 0.28 * (1 - open)), now, fade);
+    this.windowLowPass.frequency.setTargetAtTime(Math.min(this.context.sampleRate * 0.44, 560 * 34 ** (open ** 0.84)), now, fade);
+    this.windowShelf.gain.setTargetAtTime(-9.5 * (1 - open) ** 1.35, now, fade);
   }
 
   get duration() {
