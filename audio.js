@@ -133,7 +133,9 @@ class CarAudioPlayer {
   }
 
   get duration() {
-    return this.track?.element.duration ?? this.demo?.duration ?? CarAudioPlayer.demoLength;
+    if (!this.track) return this.demo?.duration ?? CarAudioPlayer.demoLength;
+    const duration = this.track.element.duration;
+    return Number.isFinite(duration) ? duration : 0;
   }
 
   get playing() {
@@ -168,7 +170,9 @@ class CarAudioPlayer {
       const notify = () => {
         if (this.track === track) this.onPlaybackChange();
       };
-      for (const event of ["play", "pause", "ended", "durationchange"]) element.addEventListener(event, notify);
+      for (const event of ["play", "pause", "ended", "durationchange", "loadedmetadata"]) {
+        element.addEventListener(event, notify);
+      }
       element.addEventListener("error", () => {
         if (this.track !== track) return;
         this.onPlaybackChange();
@@ -180,14 +184,22 @@ class CarAudioPlayer {
     this.onPlaybackChange();
   }
 
-  loadFile(file, signal) {
+  createTrack(src, revoke = null) {
     const element = new Audio();
-    const url = URL.createObjectURL(file);
+    element.preload = "metadata";
+    element.src = src;
     const release = () => {
       element.removeAttribute("src");
       element.load();
-      URL.revokeObjectURL(url);
+      revoke?.();
     };
+    return { element, release, node: null };
+  }
+
+  loadFile(file, signal) {
+    const url = URL.createObjectURL(file);
+    const track = this.createTrack(url, () => URL.revokeObjectURL(url));
+    const { element, release } = track;
     return new Promise((resolve, reject) => {
       const clean = () => {
         clearTimeout(timeout);
@@ -201,7 +213,7 @@ class CarAudioPlayer {
           return;
         }
         clean();
-        resolve({ element, release, node: null });
+        resolve(track);
       };
       const fail = () => {
         clean();
@@ -221,9 +233,6 @@ class CarAudioPlayer {
         cancel();
         return;
       }
-      element.preload = "metadata";
-      element.src = url;
-      element.load();
     });
   }
 

@@ -8,9 +8,9 @@
   <title>Car Audio Simulator</title>
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
   <link rel="stylesheet" href="./style.css?v=3">
-  <script defer src="./audio.js?v=3"></script>
+  <script defer src="./audio.js?v=4"></script>
   <script defer src="./scene.js?v=3"></script>
-  <script defer src="./app.js?v=3"></script>
+  <script defer src="./app.js?v=4"></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -97,11 +97,11 @@
           <div class="player-main">
             <button id="play" class="play-button" type="button" title="Воспроизвести" aria-label="Воспроизвести"><svg class="icon"><use href="#i-play"/></svg></button>
             <div class="track">
-              <div id="track-title" class="track-title">Night Drive</div>
-              <div id="track-kind" class="track-kind">Демо-бит · 92 BPM</div>
+              <div id="track-title" class="track-title">ENZRO — Ты не бойся ночи</div>
+              <div id="track-kind" class="track-kind">Трек по умолчанию</div>
             </div>
             <canvas id="spectrum" class="spectrum" aria-hidden="true"></canvas>
-            <button id="demo" class="button icon-button demo-button" type="button" title="Загрузить демо-бит" aria-label="Загрузить демо-бит" hidden><svg class="icon"><use href="#i-music"/></svg></button>
+            <button id="default-track" class="button icon-button" type="button" title="Вернуть трек по умолчанию" aria-label="Вернуть трек по умолчанию" hidden><svg class="icon"><use href="#i-music"/></svg></button>
             <button id="loop" class="button icon-button repeat-button" type="button" title="Повтор трека" aria-label="Повтор трека" aria-pressed="true"><svg class="icon"><use href="#i-loop"/></svg></button>
             <label class="button upload-button" for="upload" title="Загрузить трек"><svg class="icon"><use href="#i-upload"/></svg><span>Загрузить трек</span><span class="upload-short" aria-hidden="true">Трек</span></label>
             <input id="upload" type="file" accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg" aria-label="Загрузить свой трек" class="visually-hidden">
@@ -109,7 +109,7 @@
           <div class="timeline">
             <span id="elapsed">0:00</span>
             <input id="seek" type="range" min="0" max="1" value="0" step="0.05" aria-label="Позиция воспроизведения" disabled>
-            <span id="duration">0:20</span>
+            <span id="duration">0:00</span>
           </div>
           <p id="audio-error" class="audio-error" role="status" hidden></p>
         </section>

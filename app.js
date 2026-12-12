@@ -9,10 +9,17 @@ const scene = new NightScene(byId("scene"));
 const ui = Object.fromEntries([
   "engine", "fullscreen", "car", "lights", "actual-speed", "bass-value",
   "volts-value", "spl-value", "play", "track-title",
-  "track-kind", "spectrum", "demo", "loop", "upload", "elapsed", "seek", "duration",
+  "track-kind", "spectrum", "default-track", "loop", "upload", "elapsed", "seek", "duration",
   "audio-error", "volume", "boost", "windows", "speed", "subwoofer", "amplifier",
   "battery", "notice"
 ].map((id) => [id, byId(id)]));
+const defaultTrack = {
+  src: "./assets/enzro-ty-ne-boysya-nochi.mp3",
+  title: ui["track-title"].textContent,
+  kind: ui["track-kind"].textContent
+};
+let defaultTrackSource = location.protocol === "file:" ? null : defaultTrack.src;
+let selectedDefaultTrack = null;
 const spectrumContext = ui.spectrum.getContext("2d");
 const sliders = ["volume", "boost", "windows", "speed"];
 const hardware = ["subwoofer", "amplifier", "battery"];
@@ -58,7 +65,7 @@ function updateTimeline() {
   if (!seekActive) {
     ui.seek.max = duration;
     ui.seek.value = time;
-    ui.seek.style.setProperty("--fill", (100 * time / duration) + "%");
+    ui.seek.style.setProperty("--fill", duration > 0 ? (100 * time / duration) + "%" : "0%");
     ui.elapsed.textContent = formatTime(time);
   }
   ui.duration.textContent = formatTime(duration);
@@ -69,15 +76,66 @@ player.onPlaybackChange = () => {
   ui.play.setAttribute("aria-label", label);
   ui.play.title = label;
   setIcon(ui.play, player.playing ? "pause" : "play");
-  ui.seek.disabled = false;
+  ui.seek.disabled = player.duration <= 0;
   updateTimeline();
 };
 player.onPlaybackError = () => {
+  if (player.track === selectedDefaultTrack) {
+    showDemoFallback();
+    return;
+  }
   showAudioError("Не удалось воспроизвести трек. Проверьте файл и попробуйте ещё раз.");
 };
 
+function showDemoFallback() {
+  selectedDefaultTrack = null;
+  player.select();
+  ui["track-title"].textContent = "Night Drive";
+  ui["track-kind"].textContent = "Демо-бит · 92 BPM";
+  ui["default-track"].hidden = !defaultTrackSource;
+  showAudioError("Не удалось загрузить трек по умолчанию. Доступен демо-бит.");
+}
+
+function selectDefaultTrack() {
+  selectedDefaultTrack = player.createTrack(defaultTrackSource);
+  player.select(selectedDefaultTrack);
+  ui["track-title"].textContent = defaultTrack.title;
+  ui["track-kind"].textContent = defaultTrack.kind;
+  ui["default-track"].hidden = true;
+}
+
+function initializeDefaultTrack() {
+  if (defaultTrackSource) {
+    selectDefaultTrack();
+    return;
+  }
+  // A file:// media URL is muted by Web Audio. A local script supplies the same bytes via a Blob.
+  ui.play.disabled = true;
+  const script = document.createElement("script");
+  script.src = "./assets/enzro-offline.js";
+  script.addEventListener("load", () => {
+    try {
+      const binary = atob(window.carAudioDefaultTrackBase64);
+      delete window.carAudioDefaultTrackBase64;
+      const bytes = Uint8Array.from(binary, (byte) => byte.charCodeAt(0));
+      defaultTrackSource = URL.createObjectURL(new Blob([bytes], { type: "audio/mpeg" }));
+      if (player.track) ui["default-track"].hidden = false;
+      else selectDefaultTrack();
+    } catch {
+      if (!player.track) showDemoFallback();
+    } finally {
+      ui.play.disabled = false;
+    }
+  }, { once: true });
+  script.addEventListener("error", () => {
+    if (!player.track) showDemoFallback();
+    ui.play.disabled = false;
+  }, { once: true });
+  document.head.append(script);
+}
+
 async function startPlayback() {
-  if (playPending || player.playing) return;
+  if (ui.play.disabled || playPending || player.playing) return;
   playPending = true;
   showAudioError();
   try {
@@ -161,10 +219,11 @@ ui.upload.addEventListener("change", async () => {
       track.release();
       return;
     }
+    selectedDefaultTrack = null;
     player.select(track);
     ui["track-title"].textContent = file.name.replace(/\.[^.]+$/, "");
     ui["track-kind"].textContent = "Ваш трек · " + file.name.split(".").at(-1).toUpperCase();
-    ui.demo.hidden = false;
+    ui["default-track"].hidden = !defaultTrackSource;
     showNotice("Трек готов к воспроизведению.");
   } catch {
     if (!request.signal.aborted) showAudioError("Не удалось прочитать аудиофайл. Проверьте файл и попробуйте ещё раз.");
@@ -173,15 +232,11 @@ ui.upload.addEventListener("change", async () => {
   }
 });
 
-ui.demo.addEventListener("click", () => {
+ui["default-track"].addEventListener("click", () => {
   trackRequest?.abort();
-  player.select();
-  ui["track-title"].textContent = "Night Drive";
-  ui["track-kind"].textContent = "Демо-бит · 92 BPM";
-  ui.demo.hidden = true;
+  selectDefaultTrack();
   ui.play.focus();
   showAudioError();
-  showNotice("Демо-бит загружен.");
 });
 
 ui.engine.addEventListener("click", () => {
@@ -324,5 +379,5 @@ document.addEventListener("visibilitychange", () => {
   lastFrame = 0;
   player.resetDetection(true);
 });
-updateTimeline();
+initializeDefaultTrack();
 requestAnimationFrame(frame);
